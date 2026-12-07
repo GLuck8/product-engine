@@ -1,0 +1,613 @@
+{
+  "name": "01 CJ enrich candidates",
+  "nodes": [
+    {
+      "name": "Run manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Daily 7am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "FX USD to AUD",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.frankfurter.app/latest",
+        "options": {},
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "from",
+              "value": "USD"
+            },
+            {
+              "name": "to",
+              "value": "AUD"
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "name": "CJ token",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://developers.cjdropshipping.com/api2.0/v1/authentication/getAccessToken",
+        "options": {},
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={}"
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "name": "CJ API Key"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "name": "Get candidates to enrich",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://wppbnahsgcainhtdcjdf.supabase.co/rest/v1/candidates",
+        "options": {},
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept-Profile",
+              "value": "product_engine"
+            }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "id,name,notes,supplier_product_id,target_price_aud"
+            },
+            {
+              "name": "status",
+              "value": "in.(new,scoring)"
+            },
+            {
+              "name": "landed_cost_aud",
+              "value": "is.null"
+            },
+            {
+              "name": "order",
+              "value": "created_at.asc"
+            },
+            {
+              "name": "limit",
+              "value": "20"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "supabaseApi": {
+          "name": "Supabase Product Engine"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "name": "Loop candidates",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        880,
+        100
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "name": "Wait (CJ 1/sec) 1",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        200
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 1.2,
+        "unit": "seconds"
+      }
+    },
+    {
+      "name": "CJ search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        200
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://developers.cjdropshipping.com/api2.0/v1/product/listV2",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "CJ-Access-Token",
+              "value": "={{ $('CJ token').first().json.data.accessToken }}"
+            }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "keyWord",
+              "value": "={{ $('Loop candidates').first().json.name }}"
+            },
+            {
+              "name": "page",
+              "value": "1"
+            },
+            {
+              "name": "size",
+              "value": "5"
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Pick product",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// Choose the CJ product for this candidate.\n// Uses supplier_product_id if already set; otherwise the most-listed of the top search matches.\nconst c = $('Loop candidates').first().json;\nconst res = $input.first().json;\nlet pid = c.supplier_product_id || null;\nlet pick = null;\nif (!pid) {\n  const list = [...(res?.data?.content?.[0]?.productList || [])];\n  list.sort((a, b) => (b.listedNum || 0) - (a.listedNum || 0));\n  pick = list[0] || null;\n  pid = pick?.id || null;\n}\nreturn [{ json: {\n  candidate: c,\n  pid,\n  searchPick: pick ? { id: pick.id, nameEn: pick.nameEn, listedNum: pick.listedNum, sellPrice: pick.sellPrice } : null,\n} }];"
+      }
+    },
+    {
+      "name": "Wait (CJ 1/sec) 2",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        200
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 1.2,
+        "unit": "seconds"
+      }
+    },
+    {
+      "name": "CJ product detail",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        200
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://developers.cjdropshipping.com/api2.0/v1/product/query",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "CJ-Access-Token",
+              "value": "={{ $('CJ token').first().json.data.accessToken }}"
+            }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "pid",
+              "value": "={{ $json.pid }}"
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Pick variant",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// Take the cheapest variant as the base SKU.\nconst prev = $('Pick product').first().json;\nconst d = $input.first().json?.data;\nconst variants = (d?.variants || [])\n  .filter(v => v.variantSellPrice != null)\n  .sort((a, b) => a.variantSellPrice - b.variantSellPrice);\nconst v = variants[0] || null;\nreturn [{ json: {\n  ...prev,\n  product: d ? {\n    pid: d.pid, name: d.productNameEn, sku: d.productSku, image: d.bigImage,\n    url: d.productUrl || null, listedNum: d.listedNum,\n    suggestSellPriceUsd: d.suggestSellPrice, freeShipping: d.addMarkStatus === 1,\n  } : null,\n  variant: v ? { vid: v.vid, sku: v.variantSku, key: v.variantKey, priceUsd: v.variantSellPrice, weightG: v.variantWeight } : null,\n} }];"
+      }
+    },
+    {
+      "name": "Wait (CJ 1/sec) 3",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2420,
+        200
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 1.2,
+        "unit": "seconds"
+      }
+    },
+    {
+      "name": "CJ freight to AU",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://developers.cjdropshipping.com/api2.0/v1/logistic/freightCalculate",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "CJ-Access-Token",
+              "value": "={{ $('CJ token').first().json.data.accessToken }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ startCountryCode: 'CN', endCountryCode: 'AU', zip: '3000', products: [{ vid: $json.variant ? $json.variant.vid : '', quantity: 1 }] }) }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Compute landed cost",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// Landed cost in AUD = variant price + cheapest shipping to AU (prefer <= 20 days) + taxes, converted at today's rate.\nconst p = $('Pick variant').first().json;\nconst fx = Number($('FX USD to AUD').first().json?.rates?.AUD) || 1.55;\nconst c = p.candidate;\nconst now = new Date().toISOString();\n\nconst parseDays = (a) => { const m = String(a || '').match(/(\\d+)\\D+(\\d+)/); return m ? [Number(m[1]), Number(m[2])] : [null, null]; };\nconst opts = ($input.first().json?.data || [])\n  .filter(o => o && o.logisticPrice != null && !o.error)\n  .map(o => { const [mn, mx] = parseDays(o.logisticAging); return { ...o, mn, mx }; });\nconst byPrice = (a, b) => (a.logisticPrice + (a.taxesFee || 0)) - (b.logisticPrice + (b.taxesFee || 0));\nconst best = opts.filter(o => o.mx != null && o.mx <= 20).sort(byPrice)[0] || [...opts].sort(byPrice)[0] || null;\n\nif (!p.variant || !best) {\n  return [{ json: {\n    id: c.id,\n    patch: { status: 'paused', last_enriched_at: now,\n      notes: [c.notes, `No CJ match or AU shipping found (${now.slice(0, 10)})`].filter(Boolean).join('\\n') },\n    signals: [],\n  } }];\n}\n\nconst landedUsd = Number(p.variant.priceUsd) + Number(best.logisticPrice || 0) + Number(best.taxesFee || 0);\nconst landedAud = Math.round(landedUsd * fx * 100) / 100;\nconst suggestedPrice = Math.max(29.95, Math.ceil(landedAud * 3) - 0.05);\n\nconst patch = {\n  supplier: 'cj',\n  supplier_product_id: p.product.pid,\n  supplier_variant_id: p.variant.vid,\n  supplier_url: p.product.url,\n  image_url: p.product.image,\n  landed_cost_aud: landedAud,\n  ship_days_min: best.mn,\n  ship_days_max: best.mx,\n  ships_from: 'CN',\n  status: 'scoring',\n  last_enriched_at: now,\n};\nif (c.target_price_aud == null) patch.target_price_aud = suggestedPrice;\n\nconst signals = [{\n  candidate_id: c.id,\n  signal_type: 'supplier_price',\n  value: landedAud,\n  source: 'cj_api',\n  payload: {\n    fx_usd_aud: fx,\n    landed_usd: landedUsd,\n    variant: p.variant,\n    product: p.product,\n    shipping: { name: best.logisticName, priceUsd: best.logisticPrice, taxesUsd: best.taxesFee || 0, aging: best.logisticAging },\n    all_shipping_options: opts.map(o => ({ name: o.logisticName, priceUsd: o.logisticPrice, aging: o.logisticAging })),\n    cj_listed_count: p.product.listedNum,\n  },\n}];\n\nreturn [{ json: { id: c.id, patch, signals } }];"
+      }
+    },
+    {
+      "name": "Update candidate",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        200
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "https://wppbnahsgcainhtdcjdf.supabase.co/rest/v1/candidates",
+        "options": {},
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Profile",
+              "value": "product_engine"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "id",
+              "value": "=eq.{{ $json.id }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.patch) }}"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "name": "Supabase Product Engine"
+        }
+      }
+    },
+    {
+      "name": "Log supplier signal",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3300,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://wppbnahsgcainhtdcjdf.supabase.co/rest/v1/signals",
+        "options": {},
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Profile",
+              "value": "product_engine"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Compute landed cost').first().json.signals) }}"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "name": "Supabase Product Engine"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Run manually": {
+      "main": [
+        [
+          {
+            "node": "FX USD to AUD",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 7am": {
+      "main": [
+        [
+          {
+            "node": "FX USD to AUD",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FX USD to AUD": {
+      "main": [
+        [
+          {
+            "node": "CJ token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CJ token": {
+      "main": [
+        [
+          {
+            "node": "Get candidates to enrich",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get candidates to enrich": {
+      "main": [
+        [
+          {
+            "node": "Loop candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop candidates": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Wait (CJ 1/sec) 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait (CJ 1/sec) 1": {
+      "main": [
+        [
+          {
+            "node": "CJ search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CJ search": {
+      "main": [
+        [
+          {
+            "node": "Pick product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick product": {
+      "main": [
+        [
+          {
+            "node": "Wait (CJ 1/sec) 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait (CJ 1/sec) 2": {
+      "main": [
+        [
+          {
+            "node": "CJ product detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CJ product detail": {
+      "main": [
+        [
+          {
+            "node": "Pick variant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick variant": {
+      "main": [
+        [
+          {
+            "node": "Wait (CJ 1/sec) 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait (CJ 1/sec) 3": {
+      "main": [
+        [
+          {
+            "node": "CJ freight to AU",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CJ freight to AU": {
+      "main": [
+        [
+          {
+            "node": "Compute landed cost",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute landed cost": {
+      "main": [
+        [
+          {
+            "node": "Update candidate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update candidate": {
+      "main": [
+        [
+          {
+            "node": "Log supplier signal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log supplier signal": {
+      "main": [
+        [
+          {
+            "node": "Loop candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Australia/Melbourne"
+  }
+}
