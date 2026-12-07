@@ -1,0 +1,627 @@
+{
+  "name": "03 Research and score candidates",
+  "nodes": [
+    {
+      "name": "Run manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Daily 8am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Get rules",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://wppbnahsgcainhtdcjdf.supabase.co/rest/v1/regulated_rules",
+        "options": {},
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept-Profile",
+              "value": "product_engine"
+            }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "id,label,action,regulator,requirement,keywords"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "supabaseApi": {
+          "name": "Supabase Product Engine"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Get candidates to score",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://wppbnahsgcainhtdcjdf.supabase.co/rest/v1/candidates",
+        "options": {},
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept-Profile",
+              "value": "product_engine"
+            }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "id,name,category,notes,landed_cost_aud,target_price_aud,breakeven_cpa_aud,ship_days_min,ship_days_max,ships_from,signals(signal_type,payload,captured_at)"
+            },
+            {
+              "name": "status",
+              "value": "eq.scoring"
+            },
+            {
+              "name": "landed_cost_aud",
+              "value": "not.is.null"
+            },
+            {
+              "name": "signals.signal_type",
+              "value": "eq.supplier_price"
+            },
+            {
+              "name": "signals.order",
+              "value": "captured_at.desc"
+            },
+            {
+              "name": "signals.limit",
+              "value": "1"
+            },
+            {
+              "name": "order",
+              "value": "created_at.asc"
+            },
+            {
+              "name": "limit",
+              "value": "10"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "supabaseApi": {
+          "name": "Supabase Product Engine"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "name": "Loop candidates",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        660,
+        100
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "name": "Google Trends AU",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/data_xplorer~google-trends-fast-scraper/run-sync-get-dataset-items",
+        "options": {
+          "timeout": 150000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "timeout",
+              "value": "120"
+            },
+            {
+              "name": "maxTotalChargeUsd",
+              "value": "0.10"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ mode: 'keyword', keyword: $('Loop candidates').first().json.name, geo: 'AU', predefinedTimeframe: 'today 12-m', fetchRelatedQueries: true }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Apify Token"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Meta ads AU",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/automation-lab~facebook-ads-library/run-sync-get-dataset-items",
+        "options": {
+          "timeout": 210000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "timeout",
+              "value": "180"
+            },
+            {
+              "name": "maxTotalChargeUsd",
+              "value": "0.10"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ searchQueries: [$('Loop candidates').first().json.name], country: 'AU', activeStatus: 'active', searchType: 'keyword_exact_phrase', maxAds: 30, sortBy: 'impressions' }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Apify Token"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "name": "TikTok top ads",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/azzouzana~tiktok-creative-center-top-ads-scraper/run-sync-get-dataset-items",
+        "options": {
+          "timeout": 210000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "timeout",
+              "value": "180"
+            },
+            {
+              "name": "maxTotalChargeUsd",
+              "value": "0.10"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ keyword: $('Loop candidates').first().json.name, countryCode: 'US', period: '180', orderBy: 'for_you', maxItems: 20, extractDetails: false }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Apify Token"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Summarise signals",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        220
+      ],
+      "parameters": {
+        "jsCode": "// Condense the raw research into signals + one scoring request for Claude.\nconst c = $('Loop candidates').first().json;\nconst rules = $('Get rules').all().map(i => i.json).filter(r => r && r.id);\nconst ok = j => j && !j.error && Object.keys(j).length > 0;\nconst avg = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0;\n\n// Google Trends (Australia, 12 months, weekly)\nconst t = $('Google Trends AU').all().map(i => i.json).find(j => ok(j) && j.timeline_data);\nlet trends = null;\nif (t) {\n  const series = Object.entries(t.timeline_data).find(([k]) => k !== 'isPartial');\n  const vals = series ? Object.entries(series[1]).sort(([a], [b]) => a.localeCompare(b)).map(([, v]) => Number(v) || 0) : [];\n  const recent = vals.slice(-13), prior = vals.slice(-26, -13);\n  trends = {\n    weeks: vals.length,\n    avg_last_13w: Math.round(avg(recent)),\n    avg_prior_13w: Math.round(avg(prior)),\n    momentum: avg(prior) ? Math.round(avg(recent) / avg(prior) * 100) / 100 : null,\n    zero_weeks_share: vals.length ? Math.round(vals.filter(v => v === 0).length / vals.length * 100) / 100 : null,\n    rising_queries: (t.related_queries?.rising || []).slice(0, 5).map(q => `${q.query} (${q.formattedValue})`),\n    top_queries: (t.related_queries?.top || []).slice(0, 5).map(q => q.query),\n    url: t.trends_url || null,\n  };\n}\n\n// Meta Ad Library (Australia, active ads)\nconst meta = $('Meta ads AU').all().map(i => i.json).filter(j => ok(j) && (j.adArchiveId || j.pageName));\nconst now = Date.now();\nconst days = meta.map(a => a.startDate ? Math.round((now - Date.parse(a.startDate)) / 864e5) : null).filter(d => d != null && !isNaN(d));\nconst metaSum = {\n  active_ads_sampled: meta.length,\n  sample_cap: 30,\n  advertisers: new Set(meta.map(a => a.pageName)).size,\n  longest_running_days: days.length ? Math.max(...days) : null,\n  ads_running_30d_plus: days.filter(d => d >= 30).length,\n  sample_copy: [...new Map(meta.map(a => [a.pageName, a])).values()].slice(0, 8)\n    .map(a => `${a.pageName} (since ${a.startDate || '?'}): ${String(a.title || a.bodyText || '').replace(/\\s+/g, ' ').slice(0, 140)}`),\n  note: 'Keyword matches can include unrelated ads; judge relevance from sample_copy.',\n};\n\n// TikTok Creative Center top ads (US, 180 days)\nconst tt = $('TikTok top ads').all().map(i => i.json).filter(j => ok(j) && j.adTitle);\nconst ctrs = tt.map(a => Number(a.ctr)).filter(v => !isNaN(v));\nconst ttSum = {\n  top_ads_found: tt.length,\n  sample_cap: 10,\n  cap_note: 'Apify free plan returns at most 10 ads, so 10 means \"10 or more\".',\n  avg_ctr_score: ctrs.length ? Math.round(avg(ctrs) * 100) / 100 : null,\n  total_likes: tt.reduce((t, a) => t + (Number(a.likes) || 0), 0),\n  sample: tt.slice(0, 6).map(a => `${a.brandName || 'unbranded'} (${a.industryName || '?'}, ctr ${a.ctr ?? '?'}): ${String(a.adTitle).replace(/\\s+/g, ' ').slice(0, 120)}`),\n};\n\nconst supplier = (c.signals || [])[0]?.payload || null;\nconst signals = [];\nif (trends) signals.push({ candidate_id: c.id, signal_type: 'google_trends', value: trends.avg_last_13w, source: 'apify:data_xplorer/google-trends-fast-scraper', payload: trends });\nsignals.push({ candidate_id: c.id, signal_type: 'meta_ads', value: meta.length, source: 'apify:automation-lab/facebook-ads-library', payload: metaSum });\nsignals.push({ candidate_id: c.id, signal_type: 'tiktok_top_ads', value: tt.length, source: 'apify:azzouzana/tiktok-creative-center-top-ads-scraper', payload: ttSum });\n\nconst facts = {\n  product: c.name,\n  category: c.category,\n  current_test_price_aud: c.target_price_aud,\n  landed_cost_aud: c.landed_cost_aud,\n  breakeven_ad_cost_per_sale_aud: c.breakeven_cpa_aud,\n  shipping_days: `${c.ship_days_min}-${c.ship_days_max}`,\n  ships_from: c.ships_from,\n  cj_dropshippers_listing_it: supplier?.cj_listed_count ?? null,\n  cj_product_name: supplier?.product?.name ?? null,\n  google_trends_au_12m: trends || 'no data',\n  meta_ads_active_in_au: metaSum,\n  tiktok_top_ads_us_180d: ttSum,\n  notes: c.notes,\n};\nconst ruleList = rules.map(r => ({ id: r.id, label: r.label, action: r.action, regulator: r.regulator, requirement: r.requirement, keywords: r.keywords }));\nconst claudeRequest = {\n  model: 'claude-sonnet-5-5',\n  max_tokens: 1500,\n  system: \"You are a sceptical product analyst for a small Australian dropshipping store (Shopify, Meta and TikTok ads, Australian customers, stock shipped from China via CJ Dropshipping).\\nScore ONE product honestly. Most products should score low; reserve 4-5 for strong evidence. If data is missing, say so and score that criterion 2.\\n\\nScore each criterion as an integer 0-5:\\n- mass_appeal: how many Australians could plausibly want it (Google Trends level and direction, breadth of audience).\\n- problem_solving: does it fix a clear, felt problem that a 15-second video can show?\\n- tiktok_validation: evidence it already sells through short-form video (top ads found, what they show).\\n- competition_viability: 5 = room to compete (few Australian advertisers, few CJ dropshippers listing it); 0 = saturated (many long-running Australian ads, thousands of CJ listings).\\n- ad_angle_strength: how strong the best hook is.\\n- risk_score: 5 = lowest risk. Weigh shipping time, fragility, sizing/returns, likely quality complaints, seasonality, ad-platform policy problems.\\nDo NOT score margin; it is calculated separately.\\n\\nAlso return:\\n- recommended_price_aud: the Australian retail price you would test (ending in .95), based on perceived value and what competitors charge. Must be between 2.5x and 5x landed cost.\\n- compliance: check the product against the Australian compliance rules provided. \\\"block\\\" if a block rule plausibly applies to how this product would normally be sold (including if it needs health claims to sell); \\\"flag\\\" if a flag rule applies; \\\"clear\\\" otherwise. Give rule_ids and one or two sentences on what to verify with the supplier.\\n- lead_ad_angle: one sentence: the hook and the video format.\\n- risks: the 2-4 biggest risks, as one string.\\n- rationale: 2-3 sentences explaining the scores.\\n\\nReturn ONLY JSON, no prose:\\n{\\\"mass_appeal\\\":0,\\\"problem_solving\\\":0,\\\"tiktok_validation\\\":0,\\\"competition_viability\\\":0,\\\"ad_angle_strength\\\":0,\\\"risk_score\\\":0,\\\"recommended_price_aud\\\":0,\\\"compliance\\\":{\\\"status\\\":\\\"clear\\\",\\\"rule_ids\\\":[],\\\"notes\\\":\\\"\\\"},\\\"lead_ad_angle\\\":\\\"\\\",\\\"risks\\\":\\\"\\\",\\\"rationale\\\":\\\"\\\"}\",\n  messages: [{ role: 'user', content: `FACTS:\\n${JSON.stringify(facts, null, 1)}\\n\\nAUSTRALIAN COMPLIANCE RULES:\\n${JSON.stringify(ruleList, null, 1)}` }],\n};\nreturn [{ json: { candidate: c, signals, facts, claudeRequest } }];"
+      }
+    },
+    {
+      "name": "Log signals",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://wppbnahsgcainhtdcjdf.supabase.co/rest/v1/signals",
+        "options": {},
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Profile",
+              "value": "product_engine"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Summarise signals').first().json.signals) }}"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "name": "Supabase Product Engine"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "name": "Claude scores",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "options": {
+          "timeout": 180000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Summarise signals').first().json.claudeRequest) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Anthropic API Key"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "name": "Parse score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        220
+      ],
+      "parameters": {
+        "jsCode": "// Turn Claude's answer into a score row and a candidate update. Margin and gates are calculated here, not by Claude.\nconst s = $('Summarise signals').first().json;\nconst c = s.candidate;\nconst resp = $input.first().json;\nconst text = (resp.content || []).filter(b => b.type === 'text').map(b => b.text).join('');\nlet r = null;\ntry { const m = text.match(/\\{[\\s\\S]*\\}/); r = JSON.parse(m ? m[0] : text); } catch (e) { r = null; }\nconst today = new Date().toISOString().slice(0, 10);\n\nif (!r) {\n  const why = resp.error ? JSON.stringify(resp.error).slice(0, 200) : (text.slice(0, 200) || 'no response');\n  return [{ json: { id: c.id, score: null, patch: { notes: [c.notes, `Scoring failed ${today}: ${why}`].filter(Boolean).join('\\n') } } }];\n}\n\nconst clamp = v => Math.max(0, Math.min(5, Math.round(Number(v) || 0)));\nconst landed = Number(c.landed_cost_aud);\nlet price = Number(c.target_price_aud);\nconst rec = Number(r.recommended_price_aud);\nif (rec && landed && rec >= landed * 2.5 && rec <= landed * 5) price = rec;\nconst REFUND = 0.05;\nconst breakeven = Math.round((price - landed - (price * 0.0175 + 0.30) - price * REFUND) * 100) / 100;\nconst margin = breakeven >= 45 ? 5 : breakeven >= 35 ? 4 : breakeven >= 25 ? 3 : breakeven >= 20 ? 2 : breakeven >= 15 ? 1 : 0;\n\nconst sc = {\n  mass_appeal: clamp(r.mass_appeal),\n  problem_solving: clamp(r.problem_solving),\n  margin_potential: margin,\n  tiktok_validation: clamp(r.tiktok_validation),\n  competition_viability: clamp(r.competition_viability),\n  ad_angle_strength: clamp(r.ad_angle_strength),\n  risk_score: clamp(r.risk_score),\n};\nconst W = { mass_appeal: 15, problem_solving: 15, margin_potential: 25, tiktok_validation: 15, competition_viability: 10, ad_angle_strength: 10, risk_score: 10 };\nconst weighted = Math.round(Object.entries(W).reduce((t, [k, w]) => t + sc[k] / 5 * w, 0) * 10) / 10;\n\nconst comp = ['clear', 'flag', 'block'].includes(r.compliance?.status) ? r.compliance.status : 'flag';\nconst THRESHOLD = 60;\nconst reasons = [];\nif (comp === 'block') reasons.push('compliance: needs a licence/registration or is banned');\nif (breakeven < 15) reasons.push(`break-even ad cost $${breakeven} is under $15`);\nif ((c.ship_days_max || 0) > 20) reasons.push(`shipping takes up to ${c.ship_days_max} days`);\nif (!reasons.length && weighted < THRESHOLD) reasons.push(`score ${weighted} is under ${THRESHOLD}`);\nconst status = reasons.length ? 'rejected' : 'shortlisted';\n\nconst compNotes = [(r.compliance?.rule_ids || []).join(', '), r.compliance?.notes].filter(Boolean).join(' \u2014 ') || null;\nconst score = {\n  candidate_id: c.id,\n  scorer: 'claude-sonnet-5-5',\n  rubric_version: 'v1',\n  ...sc,\n  weighted_score: weighted,\n  lead_ad_angle: r.lead_ad_angle || null,\n  risks: r.risks ? String(r.risks) : null,\n  rationale: [r.rationale, reasons.length ? `Rejected: ${reasons.join('; ')}.` : 'Shortlisted.', `Test price $${price} (break-even ad cost $${breakeven}).`].filter(Boolean).join(' '),\n};\nconst patch = { status, target_price_aud: price, compliance_status: comp, compliance_notes: compNotes };\nreturn [{ json: { id: c.id, score, patch, status, weighted, breakeven } }];"
+      }
+    },
+    {
+      "name": "Save score",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://wppbnahsgcainhtdcjdf.supabase.co/rest/v1/scores",
+        "options": {},
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Profile",
+              "value": "product_engine"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.score ? [$json.score] : []) }}"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "name": "Supabase Product Engine"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "name": "Update candidate",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        220
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "https://wppbnahsgcainhtdcjdf.supabase.co/rest/v1/candidates",
+        "options": {},
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Profile",
+              "value": "product_engine"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "id",
+              "value": "=eq.{{ $('Parse score').first().json.id }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Parse score').first().json.patch) }}"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "name": "Supabase Product Engine"
+        }
+      },
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Run manually": {
+      "main": [
+        [
+          {
+            "node": "Get rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 8am": {
+      "main": [
+        [
+          {
+            "node": "Get rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get rules": {
+      "main": [
+        [
+          {
+            "node": "Get candidates to score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get candidates to score": {
+      "main": [
+        [
+          {
+            "node": "Loop candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop candidates": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Google Trends AU",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Trends AU": {
+      "main": [
+        [
+          {
+            "node": "Meta ads AU",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Meta ads AU": {
+      "main": [
+        [
+          {
+            "node": "TikTok top ads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TikTok top ads": {
+      "main": [
+        [
+          {
+            "node": "Summarise signals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarise signals": {
+      "main": [
+        [
+          {
+            "node": "Log signals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log signals": {
+      "main": [
+        [
+          {
+            "node": "Claude scores",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude scores": {
+      "main": [
+        [
+          {
+            "node": "Parse score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse score": {
+      "main": [
+        [
+          {
+            "node": "Save score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save score": {
+      "main": [
+        [
+          {
+            "node": "Update candidate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update candidate": {
+      "main": [
+        [
+          {
+            "node": "Loop candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Australia/Melbourne"
+  }
+}

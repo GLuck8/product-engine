@@ -35,7 +35,8 @@ If `$ARGUMENTS` names a workflow or file, limit the import and export steps to i
 - Credentials live inside n8n, never in the JSON. For each `missing credential` line, create that credential in n8n from `.env`, with exactly the type and name the workflow expects:
   - Supabase: `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` (FVG Trader project)
   - CJ Dropshipping: `CJ_API_KEY`
-  - Apify: `APIFY_TOKEN`
+  - Apify: `Apify Token`, type Header Auth (`httpHeaderAuth`): name `Authorization`, value `Bearer ` + `APIFY_TOKEN`
+  - Anthropic: `Anthropic API Key`, type Header Auth (`httpHeaderAuth`): name `x-api-key`, value `ANTHROPIC_API_KEY`
 
   Check the variable is filled by name only (e.g. `grep -c '^APIFY_TOKEN=.' .env`). Look up the fields with `GET /api/v1/credentials/schema/<type>`, then create it with `POST /api/v1/credentials` from a short Node script that reads `.env` itself and prints nothing secret. If a value is empty in `.env`, tell the user which one to fill in. Then run the import again so the workflow links to the credential.
 

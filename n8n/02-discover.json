@@ -1,0 +1,469 @@
+{
+  "name": "02 Discover candidates",
+  "nodes": [
+    {
+      "name": "Run manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Mondays 6am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Get rules",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://wppbnahsgcainhtdcjdf.supabase.co/rest/v1/regulated_rules",
+        "options": {},
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept-Profile",
+              "value": "product_engine"
+            }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "id,label,action,requirement"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "supabaseApi": {
+          "name": "Supabase Product Engine"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Get existing names",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://wppbnahsgcainhtdcjdf.supabase.co/rest/v1/candidates",
+        "options": {},
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept-Profile",
+              "value": "product_engine"
+            }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "select",
+              "value": "name_key"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "supabaseApi": {
+          "name": "Supabase Product Engine"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Amazon AU movers",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/amazon-scraper~amazon-bestsellers-scraper/run-sync-get-dataset-items",
+        "options": {
+          "timeout": 270000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "timeout",
+              "value": "240"
+            },
+            {
+              "name": "maxTotalChargeUsd",
+              "value": "0.50"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ urls: [\"https://www.amazon.com.au/gp/movers-and-shakers/home\", \"https://www.amazon.com.au/gp/movers-and-shakers/kitchen\", \"https://www.amazon.com.au/gp/movers-and-shakers/pet-supplies\", \"https://www.amazon.com.au/gp/movers-and-shakers/sporting-goods\", \"https://www.amazon.com.au/gp/movers-and-shakers/automotive\", \"https://www.amazon.com.au/gp/bestsellers/home\"], subcategoryLevel: 0, nextPage: false }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Apify Token"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "name": "TikTok top ads AU",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/azzouzana~tiktok-creative-center-top-ads-scraper/run-sync-get-dataset-items",
+        "options": {
+          "timeout": 270000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "timeout",
+              "value": "240"
+            },
+            {
+              "name": "maxTotalChargeUsd",
+              "value": "0.40"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ countryCode: 'AU', period: '30', objective: 'campaign_objective_conversion', adLanguage: 'en', orderBy: 'for_you', maxItems: 100, extractDetails: true }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Apify Token"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "name": "TikTok top ads US",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/azzouzana~tiktok-creative-center-top-ads-scraper/run-sync-get-dataset-items",
+        "options": {
+          "timeout": 270000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "timeout",
+              "value": "240"
+            },
+            {
+              "name": "maxTotalChargeUsd",
+              "value": "0.40"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ countryCode: 'US', period: '7', objective: 'campaign_objective_conversion', adLanguage: 'en', orderBy: 'for_you', maxItems: 100, extractDetails: true }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Apify Token"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Build extract request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        100
+      ],
+      "parameters": {
+        "jsCode": "// Turn this week's raw trend data into one request for Claude (Haiku) to pick generic product ideas.\nconst existing = $('Get existing names').all().map(i => i.json.name_key).filter(Boolean);\nconst rules = $('Get rules').all().map(i => i.json).filter(r => r && r.id);\nconst ok = j => j && !j.error && Object.keys(j).length > 0;\n\nconst amazon = $('Amazon AU movers').all().map(i => i.json).filter(j => ok(j) && j.title).map(j => ({\n  src: 'amazon_au_movers',\n  title: String(j.title).slice(0, 140),\n  price: j.price || null,\n  list: j.category || null,\n  rank: j.position ?? null,\n  url: j.link ? String(j.link).split('/ref=')[0] : null,\n  reviews: j.reviewsCount ?? null,\n}));\nconst tt = (node, src) => $(node).all().map(i => i.json).filter(j => ok(j) && j.adTitle).map(j => ({\n  src,\n  title: String(j.adTitle).replace(/\\s+/g, ' ').slice(0, 160),\n  brand: j.brandName || null,\n  industry: j.industryName || null,\n  url: j.landingPageUrl ? String(j.landingPageUrl).split('?')[0] : null,\n  ctr: j.ctr ?? null,\n  likes: j.likes ?? null,\n}));\nconst tiktok = [...tt('TikTok top ads AU', 'tiktok_top_ads_au'), ...tt('TikTok top ads US', 'tiktok_top_ads_us')];\nconst raw = [...amazon, ...tiktok];\n\nconst blockRules = rules.filter(r => r.action === 'block').map(r => `${r.id}: ${r.label} (${r.requirement})`).join('\\n');\nconst system = `You find dropshipping product opportunities for a small Australian online store that ships from China and sells with Meta and TikTok ads.\nFrom the raw list of trending items, pick up to 25 GENERIC physical products worth researching.\nRules:\n- Name each as a short generic product (2-5 words, lowercase, no brand names), e.g. \"silicone sink splash guard\".\n- Physical, small-parcel (under ~2 kg), plausible retail price A$25-120, demonstrable in a short video.\n- Skip: services, apps, digital goods, subscriptions, vehicles, large furniture, clothing that depends on exact sizing, consumables that must be re-ordered from a brand.\n- Skip anything that clearly falls under these BLOCKED categories in Australia:\n${blockRules}\n- Skip anything already in the existing list.\n- Prefer items that appear in several places or solve an obvious everyday problem.\nReturn ONLY JSON: {\"products\":[{\"name\":\"...\",\"category\":\"...\",\"source\":\"amazon_au_movers|tiktok_top_ads_au|tiktok_top_ads_us\",\"source_url\":\"... or null\",\"why\":\"one sentence\"}]}`;\n\nconst claudeRequest = {\n  model: 'claude-haiku-5-5',\n  max_tokens: 3000,\n  system,\n  messages: [{ role: 'user', content: `EXISTING (skip these):\\n${existing.join('\\n') || '(none)'}\\n\\nRAW TRENDING ITEMS (${raw.length}):\\n${JSON.stringify(raw)}` }],\n};\nreturn [{ json: { rawCount: raw.length, amazonCount: amazon.length, tiktokCount: tiktok.length, claudeRequest } }];"
+      }
+    },
+    {
+      "name": "Claude picks products",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "options": {
+          "timeout": 180000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.claudeRequest) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Anthropic API Key"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "name": "Parse and dedupe",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        100
+      ],
+      "parameters": {
+        "jsCode": "// Parse Claude's picks, drop duplicates, prepare rows for insert.\nconst resp = $input.first().json;\nconst text = (resp.content || []).filter(b => b.type === 'text').map(b => b.text).join('');\nlet products = [];\ntry { const m = text.match(/\\{[\\s\\S]*\\}/); products = JSON.parse(m ? m[0] : text).products || []; } catch (e) { products = []; }\n\nconst existing = new Set($('Get existing names').all().map(i => i.json.name_key).filter(Boolean));\nconst seen = new Set();\nconst rows = [];\nfor (const p of products) {\n  const name = String(p.name || '').toLowerCase().replace(/\\s+/g, ' ').trim();\n  if (!name || name.length > 80 || existing.has(name) || seen.has(name)) continue;\n  seen.add(name);\n  rows.push({\n    name,\n    category: p.category ? String(p.category).slice(0, 60) : null,\n    source: ['amazon_au_movers', 'tiktok_top_ads_au', 'tiktok_top_ads_us'].includes(p.source) ? p.source : 'discovery',\n    source_url: p.source_url && String(p.source_url).startsWith('http') ? p.source_url : null,\n    notes: p.why ? `Discovery: ${String(p.why).slice(0, 300)}` : null,\n    status: 'new',\n  });\n}\nconst b = $('Build extract request').first().json;\nreturn [{ json: {\n  rows,\n  inserted: rows.length,\n  raw_items: b.rawCount, amazon_items: b.amazonCount, tiktok_items: b.tiktokCount,\n  error: resp.error ? JSON.stringify(resp.error).slice(0, 300) : null,\n} }];"
+      }
+    },
+    {
+      "name": "Insert candidates",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://wppbnahsgcainhtdcjdf.supabase.co/rest/v1/candidates",
+        "options": {},
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Profile",
+              "value": "product_engine"
+            },
+            {
+              "name": "Prefer",
+              "value": "resolution=ignore-duplicates,return=minimal"
+            }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "on_conflict",
+              "value": "name_key"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.rows) }}"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "name": "Supabase Product Engine"
+        }
+      },
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Run manually": {
+      "main": [
+        [
+          {
+            "node": "Get rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mondays 6am": {
+      "main": [
+        [
+          {
+            "node": "Get rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get rules": {
+      "main": [
+        [
+          {
+            "node": "Get existing names",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get existing names": {
+      "main": [
+        [
+          {
+            "node": "Amazon AU movers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Amazon AU movers": {
+      "main": [
+        [
+          {
+            "node": "TikTok top ads AU",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TikTok top ads AU": {
+      "main": [
+        [
+          {
+            "node": "TikTok top ads US",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TikTok top ads US": {
+      "main": [
+        [
+          {
+            "node": "Build extract request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build extract request": {
+      "main": [
+        [
+          {
+            "node": "Claude picks products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude picks products": {
+      "main": [
+        [
+          {
+            "node": "Parse and dedupe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse and dedupe": {
+      "main": [
+        [
+          {
+            "node": "Insert candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Australia/Melbourne"
+  }
+}
