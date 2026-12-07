@@ -6,7 +6,7 @@ Built to run on LUCK studio's own test store first, then offered as a service on
 ## Stack
 - **Database:** Supabase, schema `product_engine` (hosted inside the FVG Trader project for now; service-role access only)
 - **Data:** Apify actors (TikTok Creative Center, Google Trends, Meta Ad Library), CJ Dropshipping API, EchoTik
-- **Orchestration:** n8n (local) — workflow JSON lives in `n8n/`, import via Workflows → Import from file
+- **Orchestration:** n8n (local) — workflow JSON lives in `n8n/`. In Claude Code, run `/sync-n8n` to pull, import, test, export and push (uses `scripts/n8n-sync.mjs` and `N8N_API_KEY` from `.env`). By hand: Workflows → Import from file
 - **Scoring:** Claude, using `docs/scoring-rubric.md`
 - **Dashboard:** React + Vite on Vercel (to come)
 
