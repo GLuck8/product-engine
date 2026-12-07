@@ -12,6 +12,7 @@ Two Claude sessions work on this repo: **Claude (claude.ai chat)** for research,
 - Workflows live as exported JSON in `n8n/` — one file per workflow, named `NN-short-name.json`.
 - chat → writes/updates the JSON and pushes. Claude Code → pulls, imports into local n8n (or updates the existing workflow with the same name), wires credentials from `.env`, tests, then exports the working version back to `n8n/` and pushes.
 - Credentials are created inside n8n, never embedded in the JSON.
+- Claude Code runs the whole handoff with the `/sync-n8n` command (`.claude/commands/sync-n8n.md`).
 
 ## Conventions
 - Scoring follows `docs/scoring-rubric.md`; bump `rubric_version` in `scores` when the rubric changes.
